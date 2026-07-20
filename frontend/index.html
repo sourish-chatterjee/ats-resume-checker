@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ATS Resume Checker</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 2rem auto; padding: 1rem; }
+    .upload-area { border: 2px dashed #aaa; padding: 2rem; text-align: center; margin-bottom: 1rem; border-radius: 8px; }
+    .error { color: red; }
+    .issue-card { border: 1px solid #ccc; padding: 0.5rem 1rem; margin: 0.5rem 0; border-radius: 6px; background: #f9f9f9; }
+    .badge { display: inline-block; padding: 0.3rem 0.8rem; border-radius: 12px; color: white; font-weight: bold; }
+    .low { background: green; }
+    .needs { background: orange; }
+    .high { background: red; }
+    .disclaimer { font-size: 0.9rem; color: #555; margin: 0.5rem 0; }
+    #clean-pass { background: #e6ffe6; padding: 1rem; border-radius: 8px; text-align: center; }
+    button { padding: 0.5rem 1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>ATS Resume Formatting Checker</h1>
+  <p class="disclaimer">This tool checks your resume for formatting issues that <strong>some</strong> applicant tracking systems may struggle with. It is not a live test against any real ATS.</p>
+  <div class="upload-area">
+    <input type="file" id="fileInput" accept=".pdf">
+    <p>Your resume is deleted after analysis and never stored.</p>
+    <button id="analyzeBtn">Analyze</button>
+    <div id="loading" style="display:none;">Analyzing… (should take less than 10 seconds)</div>
+    <p id="clientError" class="error"></p>
+  </div>
+  <div id="result"></div>
+
+  <script>
+    const MAX_SIZE_MB = 5;
+    const fileInput = document.getElementById('fileInput');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const loadingDiv = document.getElementById('loading');
+    const clientError = document.getElementById('clientError');
+    const resultDiv = document.getElementById('result');
+
+    analyzeBtn.addEventListener('click', async () => {
+      clientError.textContent = '';
+      resultDiv.innerHTML = '';
+
+      const file = fileInput.files[0];
+      if (!file) {
+        clientError.textContent = 'Please select a PDF file.';
+        return;
+      }
+      if (!file.name.toLowerCase().endsWith('.pdf')) {
+        clientError.textContent = 'Only PDF files are supported.';
+        return;
+      }
+      if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+        clientError.textContent = `File is too large. Maximum size is ${MAX_SIZE_MB}MB.`;
+        return;
+      }
+
+      loadingDiv.style.display = 'block';
+      const formData = new FormData();
+      formData.append('resume', file);
+
+      try {
+        const response = await fetch('/api/analyze', { method: 'POST', body: formData });
+        loadingDiv.style.display = 'none';
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          displayError(errorData);
+          return;
+        }
+
+        const data = await response.json();
+        displayResult(data);
+      } catch (err) {
+        loadingDiv.style.display = 'none';
+        resultDiv.innerHTML = '<p class="error">Something went wrong. Please try again later.</p>';
+      }
+    });
+
+    function displayError(error) {
+      let msg = error.message || 'An error occurred.';
+      if (error.error === 'password_protected') {
+        msg = 'This file is password-protected. Please upload an unlocked version.';
+      } else if (error.error === 'corrupted') {
+        msg = 'This file appears to be corrupted or unreadable. Please check the file and try again.';
+      } else if (error.error === 'oversized') {
+        msg = 'File is too large. Maximum size is 5MB.';
+      } else if (error.error === 'unsupported_format') {
+        msg = 'Only PDF files are supported.';
+      }
+      resultDiv.innerHTML = `<div class="error">${msg}</div>`;
+    }
+
+    function displayResult(data) {
+      const { score, band, disclaimer, issues } = data;
+      let html = `<h2>Analysis Result</h2>`;
+      const badgeClass = band === 'Low Risk' ? 'low' : band === 'Needs Improvement' ? 'needs' : 'high';
+      html += `<p><span class="badge ${badgeClass}">${band}</span> Score: ${score}</p>`;
+      html += `<p class="disclaimer">${disclaimer}</p>`;
+
+      if (issues.length === 0) {
+        html += `<div id="clean-pass">
+          <p><strong>No formatting risks found by our checks</strong> — this doesn't guarantee every ATS will parse it perfectly, but the common issues we can detect aren't present.</p>
+        </div>`;
+      } else {
+        issues.forEach(issue => {
+          html += `<div class="issue-card">
+            <strong>${issue.found}</strong>
+            <p>${issue.why}</p>
+            <p><em>Fix:</em> ${issue.fix}</p>
+          </div>`;
+        });
+      }
+      resultDiv.innerHTML = html;
+    }
+  </script>
+</body>
+</html>
