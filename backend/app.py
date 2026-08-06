@@ -8,7 +8,7 @@ from errors import (
 from checks import text_extraction, tables, images, multi_column
 from scoring import compute_score, band_from_score, CLEAN_PASS_DISCLAIMER
 
-app = Flask(__name__, static_folder='../frontend', static_url_path='')
+app = Flask(__name__, static_folder='frontend', static_url_path='')
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # 5 MB
 
 DATA_DISCLAIMER = "Your resume is deleted after analysis and never stored."
